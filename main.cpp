@@ -1,7 +1,9 @@
 #include <iostream>
+#include <fstream>
+#include <sstream>
 #include <string>
 
-// 图书结点：本次提交开始用单链表保存图书记录。
+// 图书结点：图书记录由手写单链表保存。
 struct Book {
     int id;
     std::string title;
@@ -18,7 +20,6 @@ private:
 public:
     BookList() : head(nullptr) {}
 
-    // 释放动态申请的结点。
     ~BookList() {
         while (head != nullptr) {
             Book* old = head;
@@ -27,7 +28,6 @@ public:
         }
     }
 
-    // 在链表尾部添加图书，编号不能重复。
     bool add(int id, const std::string& title) {
         for (Book* current = head; current != nullptr; current = current->next) {
             if (current->id == id) return false;
@@ -38,36 +38,71 @@ public:
             head = node;
             return true;
         }
-
         Book* current = head;
         while (current->next != nullptr) current = current->next;
         current->next = node;
         return true;
     }
 
-    // 遍历链表并显示图书。
     void showAll() const {
         if (head == nullptr) {
             std::cout << "目前没有图书记录。\n";
             return;
         }
-
         std::cout << "编号\t书名\n";
         for (Book* current = head; current != nullptr; current = current->next) {
             std::cout << current->id << '\t' << current->title << '\n';
         }
     }
+
+    // 从 CSV 文件逐行读取编号和书名，重复编号会被忽略。
+    bool load(const std::string& fileName) {
+        std::ifstream input(fileName);
+        if (!input) return false;
+
+        std::string line;
+        while (std::getline(input, line)) {
+            if (line.empty()) continue;
+            std::stringstream row(line);
+            std::string idText;
+            std::string title;
+            if (!std::getline(row, idText, ',')) continue;
+            if (!std::getline(row, title)) continue;
+            try {
+                add(std::stoi(idText), title);
+            } catch (const std::exception&) {
+                std::cerr << "跳过格式错误的数据行：" << line << '\n';
+            }
+        }
+        return true;
+    }
+
+    // 将当前链表内容写回 CSV 文件。
+    bool save(const std::string& fileName) const {
+        std::ofstream output(fileName);
+        if (!output) return false;
+        for (Book* current = head; current != nullptr; current = current->next) {
+            output << current->id << ',' << current->title << '\n';
+        }
+        return static_cast<bool>(output);
+    }
 };
 
 int main() {
+    const std::string dataFile = "data/books.csv";
     BookList books;
-    int choice = 0;
+    if (books.load(dataFile)) {
+        std::cout << "已从 " << dataFile << " 加载数据。\n";
+    } else {
+        std::cout << "未找到数据文件，将从空列表开始。\n";
+    }
 
+    int choice = 0;
     while (choice != 3) {
         std::cout << "\n=== 图书管理系统 ===\n"
                   << "1. 添加图书\n"
                   << "2. 查看全部图书\n"
-                  << "3. 退出\n"
+                  << "3. 保存并退出\n"
                   << "请选择：";
 
         if (!(std::cin >> choice)) {
@@ -98,7 +133,8 @@ int main() {
         } else if (choice == 2) {
             books.showAll();
         } else if (choice == 3) {
-            std::cout << "程序结束。\n";
+            if (books.save(dataFile)) std::cout << "数据已保存，程序结束。\n";
+            else std::cout << "保存失败：请检查 data 目录是否存在及是否可写。\n";
         } else {
             std::cout << "无效选项，请重新输入。\n";
         }
