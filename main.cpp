@@ -3,6 +3,8 @@
 #include <sstream>
 #include <string>
 #include <limits>
+#include <cstdlib>
+#include <ctime>
 
 // 图书结点：记录编号、书名和后继结点指针。
 struct Book {
@@ -29,7 +31,6 @@ public:
         }
     }
 
-    // 在链表尾部添加记录，拒绝重复编号。
     bool add(int id, const std::string& title) {
         if (findById(id) != nullptr) return false;
         Book* node = new Book(id, title);
@@ -50,7 +51,6 @@ public:
         return nullptr;
     }
 
-    // 按编号删除，正确处理头结点和普通结点。
     bool remove(int id) {
         Book* previous = nullptr;
         Book* current = head;
@@ -65,7 +65,6 @@ public:
         return true;
     }
 
-    // 按编号修改书名。
     bool modify(int id, const std::string& newTitle) {
         Book* book = findById(id);
         if (book == nullptr) return false;
@@ -84,7 +83,6 @@ public:
         }
     }
 
-    // 根据书名关键词查找，输出所有匹配记录。
     void searchByTitle(const std::string& keyword) const {
         bool found = false;
         for (Book* current = head; current != nullptr; current = current->next) {
@@ -96,7 +94,56 @@ public:
         if (!found) std::cout << "未找到匹配的图书。\n";
     }
 
-    // 从 CSV 文件加载编号和书名；错误行会跳过并提示。
+    // 以单链表冒泡排序方式按编号升序排列记录。
+    void sortById() {
+        if (head == nullptr || head->next == nullptr) return;
+        bool changed;
+        do {
+            changed = false;
+            for (Book* current = head; current->next != nullptr; current = current->next) {
+                if (current->id > current->next->id) {
+                    int tempId = current->id;
+                    current->id = current->next->id;
+                    current->next->id = tempId;
+                    current->title.swap(current->next->title);
+                    changed = true;
+                }
+            }
+        } while (changed);
+    }
+
+    // 输出藏书总量以及当前编号范围。
+    void showStatistics() const {
+        int count = 0;
+        int minId = 0;
+        int maxId = 0;
+        for (Book* current = head; current != nullptr; current = current->next) {
+            if (count == 0) minId = maxId = current->id;
+            else {
+                if (current->id < minId) minId = current->id;
+                if (current->id > maxId) maxId = current->id;
+            }
+            ++count;
+        }
+        std::cout << "图书总数：" << count << '\n';
+        if (count > 0) std::cout << "编号范围：" << minId << " - " << maxId << '\n';
+        else std::cout << "暂无编号范围。\n";
+    }
+
+    // 特色功能：从现有图书中随机推荐一本。
+    void recommendRandom() const {
+        int count = 0;
+        for (Book* current = head; current != nullptr; current = current->next) ++count;
+        if (count == 0) {
+            std::cout << "目前没有图书，无法推荐。\n";
+            return;
+        }
+        int target = std::rand() % count;
+        Book* current = head;
+        while (target-- > 0) current = current->next;
+        std::cout << "今日推荐：" << current->id << " - " << current->title << '\n';
+    }
+
     bool load(const std::string& fileName) {
         std::ifstream input(fileName);
         if (!input) return false;
@@ -113,9 +160,8 @@ public:
             try {
                 std::size_t parsed = 0;
                 int id = std::stoi(idText, &parsed);
-                if (parsed != idText.size() || title.empty() || !add(id, title)) {
+                if (parsed != idText.size() || title.empty() || !add(id, title))
                     std::cerr << "跳过无效或重复的数据行：" << line << '\n';
-                }
             } catch (const std::exception&) {
                 std::cerr << "跳过编号格式错误的数据行：" << line << '\n';
             }
@@ -123,13 +169,11 @@ public:
         return true;
     }
 
-    // 将链表中的记录写回 CSV 文件。
     bool save(const std::string& fileName) const {
         std::ofstream output(fileName);
         if (!output) return false;
-        for (Book* current = head; current != nullptr; current = current->next) {
+        for (Book* current = head; current != nullptr; current = current->next)
             output << current->id << ',' << current->title << '\n';
-        }
         return static_cast<bool>(output);
     }
 };
@@ -149,6 +193,7 @@ int readInt(const std::string& prompt) {
 }
 
 int main() {
+    std::srand(static_cast<unsigned int>(std::time(nullptr)));
     const std::string dataFile = "data/books.csv";
     BookList books;
     if (books.load(dataFile)) std::cout << "已从 " << dataFile << " 加载数据。\n";
@@ -158,7 +203,8 @@ int main() {
     while (running) {
         std::cout << "\n=== 图书管理系统 ===\n"
                   << "1. 添加图书\n2. 查看全部图书\n3. 按书名关键词查询\n"
-                  << "4. 修改书名\n5. 删除图书\n6. 保存并退出\n";
+                  << "4. 修改书名\n5. 删除图书\n6. 保存并退出\n"
+                  << "7. 按编号升序排序\n8. 藏书统计\n9. 随机推荐一本图书\n";
         int choice = readInt("请选择：");
 
         if (choice == 1) {
@@ -193,9 +239,15 @@ int main() {
             if (books.save(dataFile)) {
                 std::cout << "数据已保存。\n";
                 running = false;
-            } else {
-                std::cout << "保存失败：请检查 data 目录是否存在及是否可写。\n";
-            }
+            } else std::cout << "保存失败：请检查 data 目录是否存在及是否可写。\n";
+        } else if (choice == 7) {
+            books.sortById();
+            std::cout << "已按编号升序排列。\n";
+            books.showAll();
+        } else if (choice == 8) {
+            books.showStatistics();
+        } else if (choice == 9) {
+            books.recommendRandom();
         } else {
             std::cout << "无效选项，请重新输入。\n";
         }
